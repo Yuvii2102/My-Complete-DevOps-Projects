@@ -1,4 +1,4 @@
-# AWS Cloud Cost Optimization Using Lambda and Python ( Theory )
+# AWS Cloud Cost Optimization Using Lambda and Python 
 
 ## 1. Introduction
 
