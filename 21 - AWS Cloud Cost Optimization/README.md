@@ -1,80 +1,260 @@
-# AWS Cloud Cost Optimization using Lambda and Python
+# AWS Cloud Cost Optimization Using Lambda and Python
 
-## 1. Project Overview
+## 1. Introduction
 
-### Introduction
+Cloud cost optimization is an important part of managing AWS resources.
 
-In AWS, managing cloud resources and controlling unnecessary costs are important parts of cloud management.
+When we work with AWS, we create different resources for development and testing. Sometimes, after completing our work, we forget to delete resources that are no longer needed.
 
-While working with AWS, I learned that resources created for testing and development can sometimes remain unused even after their purpose is completed.
+These unused resources can continue to generate AWS costs.
 
 One example is **Amazon EBS Snapshots**.
 
-EBS snapshots are backups of EBS volumes. They help us restore data when required. However, snapshots that are no longer needed can continue to incur storage costs.
+An EBS snapshot is a backup of an EBS volume. Even if we delete the original EC2 instance or EBS volume, its snapshot can still remain in our AWS account.
 
-To understand how we can automate this process, I built an **AWS Cloud Cost Optimization project using AWS Lambda, Python and Boto3**.
+To understand how we can manage this problem, I built this project using **AWS Lambda, Python and Boto3**.
 
-In this project, I created a Lambda function that retrieves EBS snapshots, checks their associated volumes and identifies snapshots that meet my cleanup conditions.
+In this project, I created a Lambda function that checks EBS snapshots and identifies snapshots that meet my cleanup conditions.
 
-I also implemented dry-run mode and an allowlist to control snapshot deletion. Finally, I configured Amazon EventBridge Scheduler for daily execution and used Amazon CloudWatch to monitor Lambda execution.
+I also used EventBridge Scheduler to configure automatic execution and CloudWatch to monitor the Lambda function.
 
-### Project Objectives
+### What I wanted to achieve
 
-- Automate EBS snapshot cleanup using AWS Lambda.
-- Retrieve EC2 instances, EBS volumes and snapshots using Boto3.
-- Check snapshot age and associated volume information.
-- Identify snapshots whose associated volumes are missing or not attached to running EC2 instances.
-- Implement dry-run mode to test the cleanup process safely.
+- Retrieve EC2 instances, EBS volumes and snapshots using Python.
+- Check whether snapshots are still associated with existing volumes.
+- Identify snapshots that meet my cleanup conditions.
+- Test the cleanup process without deleting anything using dry-run mode.
 - Use an allowlist to control which snapshots can be deleted.
-- Schedule automatic Lambda execution using EventBridge Scheduler.
-- Monitor Lambda execution using CloudWatch.
+- Schedule Lambda execution using EventBridge.
+- Monitor execution using CloudWatch.
 
 ---
 
-## 2. AWS Services and Technologies Used
+## 2. Understanding the Problem
+
+Let's understand the problem with a simple example.
+
+Suppose I create an EC2 instance for testing an application.
+
+I perform the following steps:
+
+1. Create an EC2 instance.
+2. Attach an EBS volume to it.
+3. Create a snapshot of that volume.
+4. Complete my testing work.
+5. Delete the EC2 instance and its EBS volume.
+
+But I forget to delete the snapshot.
+
+The snapshot still exists in my AWS account and can continue to generate storage costs.
+
+If this happens with multiple resources, unnecessary cloud expenses can increase.
+
+### My Solution
+
+I built an automated solution using AWS Lambda and Python.
+
+My Lambda function:
+
+1. Retrieves all EBS snapshots.
+2. Retrieves running EC2 instances.
+3. Retrieves existing EBS volumes.
+4. Checks the relationship between these resources.
+5. Identifies snapshots that meet the cleanup conditions.
+6. Deletes only approved snapshots.
+7. Sends execution logs to CloudWatch.
+
+---
+
+## 3. Understanding EBS Volumes and Snapshots
+
+Before starting the practicals, I first understood two important AWS concepts.
+
+### 3.1 Amazon EBS Volume
+
+Amazon Elastic Block Store (EBS) provides storage that we can attach to EC2 instances.
+
+We can think of an EBS volume as a hard disk attached to a computer.
+
+It stores things like:
+
+- Operating system files
+- Application files
+- Configuration files
+- Other application data
+
+**Simple example:**
+
+- EC2 Instance = Computer
+- EBS Volume = Hard Disk
+
+### 3.2 Amazon EBS Snapshot
+
+An EBS snapshot is a backup of an EBS volume.
+
+We create snapshots to save the data stored in a volume. If required, we can use a snapshot to create another EBS volume.
+
+**Remember:**
+
+- EBS Volume = Storage
+- EBS Snapshot = Backup of that storage
+
+### 3.3 Relationship Between EC2, EBS and Snapshots
+
+The relationship is simple:
+
+1. An EC2 instance uses an EBS volume.
+2. The EBS volume stores data.
+3. We create a snapshot to back up that data.
+4. We can use the snapshot to restore the data later.
+
+**Important:** Deleting an EC2 instance or its EBS volume does not automatically delete its snapshots.
+
+This is the main problem I wanted to understand and solve through this project.
+
+---
+
+## 4. Understanding the Cleanup Conditions
+
+Before writing the code, I understood the different situations my Lambda function needed to check.
+
+### Scenario 1: Snapshot Without an Existing Volume
+
+A snapshot exists, but its original EBS volume has been deleted.
+
+My function identifies this condition and considers the snapshot for cleanup.
+
+### Scenario 2: Snapshot Belongs to an Unattached Volume
+
+The EBS volume exists, but it is not attached to a running EC2 instance.
+
+My function identifies this snapshot as eligible for cleanup.
+
+### Scenario 3: Snapshot Belongs to a Running EC2 Instance
+
+The snapshot belongs to a volume that is attached to a running EC2 instance.
+
+My function keeps this snapshot.
+
+### Example
+
+Suppose my AWS account contains the following resources:
+
+| Resource | Status |
+|---|---|
+| EC2 Instance A | Running |
+| Volume A | Attached to Instance A |
+| Volume B | Unattached |
+| Snapshot A | Belongs to Volume A |
+| Snapshot B | Belongs to Volume B |
+| Snapshot C | Original volume deleted |
+
+The expected decisions are:
+
+| Snapshot | Action | Reason |
+|---|---|---|
+| Snapshot A | Keep | Volume is attached to a running instance |
+| Snapshot B | Consider for cleanup | Volume is not attached to a running instance |
+| Snapshot C | Consider for cleanup | Original volume no longer exists |
+
+**Important:** An unattached volume or an old snapshot is not always useless. In real environments, we must check backup requirements and retention policies before deleting anything.
+
+---
+
+## 5. AWS Services and Technologies Used
+
+I used the following AWS services and technologies in this project.
 
 | Service / Technology | How I Used It |
 |---|---|
 | AWS EC2 | Created a test EC2 instance |
-| Amazon EBS | Created and managed EBS volumes |
-| EBS Snapshots | Created and tested volume backups |
-| AWS Lambda | Executed the cleanup automation |
-| Python | Wrote the automation logic |
-| Boto3 | Interacted with AWS services using Python |
-| AWS IAM | Configured permissions for Lambda |
-| Amazon EventBridge Scheduler | Configured daily Lambda execution |
+| Amazon EBS | Created and managed storage volumes |
+| EBS Snapshots | Created and tested backups |
+| AWS Lambda | Ran my Python automation |
+| Python | Wrote the cleanup logic |
+| Boto3 | Connected Python with AWS services |
+| AWS IAM | Provided permissions to Lambda |
+| Amazon EventBridge Scheduler | Configured daily execution |
 | Amazon CloudWatch | Monitored execution logs and metrics |
 
+### 5.1 AWS Lambda
+
+AWS Lambda allows us to run code without managing servers.
+
+I used Lambda to execute my Python code and check EBS snapshots.
+
+### 5.2 Python
+
+Python is the programming language I used to write the automation logic.
+
+I used Python to check snapshot information and decide which snapshots could be considered for cleanup.
+
+### 5.3 Boto3
+
+Boto3 is the AWS SDK for Python.
+
+It helps us connect Python applications with AWS services.
+
+I used Boto3 to retrieve EC2 instances, EBS volumes and snapshots and to delete an approved snapshot.
+
+Important Boto3 operations:
+
+| Operation | Purpose |
+|---|---|
+| `describe_instances()` | Retrieves EC2 instance information |
+| `describe_volumes()` | Retrieves EBS volume information |
+| `describe_snapshots()` | Retrieves EBS snapshot information |
+| `delete_snapshot()` | Deletes an EBS snapshot |
+
+### 5.4 AWS IAM
+
+IAM stands for Identity and Access Management.
+
+It helps us control which AWS services and resources can be accessed.
+
+I created an IAM policy and attached it to my Lambda execution role to provide the required permissions.
+
+### 5.5 Amazon EventBridge Scheduler
+
+EventBridge Scheduler allows us to run AWS services automatically based on a schedule.
+
+I used it to configure my Lambda function to run once every day.
+
+### 5.6 Amazon CloudWatch
+
+CloudWatch is an AWS monitoring and logging service.
+
+I used it to check Lambda execution logs, execution time and errors.
+
 ---
 
-## 3. Project Architecture
+# 6. Project Architecture
 
-The following diagram represents the complete architecture of my project.
+![AWS Cloud Cost Optimization Architecture](architecture/architecture-diagram.png)
 
-![AWS Cloud Cost Optimization Architecture](architecture-diagram.png)
+### How My Project Works
 
-### Architecture Workflow
+1. EventBridge Scheduler invokes my Lambda function based on the configured schedule.
+2. Lambda executes my Python code.
+3. Boto3 retrieves EBS snapshots, running EC2 instances and EBS volumes.
+4. Python checks the snapshot age and associated volume.
+5. The function checks whether the volume is attached to a running EC2 instance.
+6. The allowlist checks whether the snapshot is approved for deletion.
+7. Dry-run mode identifies eligible snapshots without deleting them.
+8. When dry-run is disabled, the approved snapshot can be deleted.
+9. CloudWatch stores the execution logs.
 
-1. Amazon EventBridge Scheduler invokes my Lambda function according to the configured daily schedule.
-2. I can also invoke the Lambda function manually from the AWS Console for testing.
-3. AWS Lambda executes my Python code using Boto3.
-4. IAM provides the permissions required to retrieve EC2 and EBS information and delete approved snapshots.
-5. My Lambda function retrieves EBS snapshots, running EC2 instances and EBS volumes.
-6. Python checks snapshot age and associated volume information.
-7. The function checks whether the snapshot ID is included in the allowlist.
-8. If dry-run mode is enabled, the function logs eligible snapshots without deleting them.
-9. If dry-run mode is disabled, an approved snapshot can be deleted.
-10. Amazon CloudWatch stores execution logs and monitoring metrics.
+**IAM execution role:** Provides the permissions required by Lambda to perform these operations.
 
 ---
 
-# 4. Practical Implementation
+# 7. Practical Implementation
 
 ## Practical 1 – Creating an EC2 Instance and EBS Snapshot
 
 ### Objective
 
-I created an EC2 instance with an attached EBS volume and generated a snapshot of that volume.
+First, I created an EC2 instance and an EBS snapshot. I needed these resources to understand how EC2, EBS volumes and snapshots are connected.
 
 ### Step 1: Open Amazon EC2
 
@@ -94,15 +274,15 @@ I used the following configuration:
 | AMI | Ubuntu |
 | Instance type | Selected an available low-cost instance type |
 | Storage | Default EBS volume |
-| AWS Region | US East (N. Virginia) – `us-east-1` |
+| Region | US East (N. Virginia) – `us-east-1` |
 
-After reviewing the configuration, I launched the instance.
+After checking the configuration, I launched the instance.
 
 ### Step 3: Create an EBS Snapshot
 
 1. Opened EC2.
 2. Navigated to Elastic Block Store → Volumes.
-3. Located the volume attached to my test EC2 instance.
+3. Found the volume attached to my test EC2 instance.
 4. Selected the volume.
 5. Clicked Actions → Create snapshot.
 6. Entered the snapshot name:
@@ -111,18 +291,18 @@ After reviewing the configuration, I launched the instance.
 cost-optimization-test-snapshot
 ```
 
-7. Created the snapshot.
+7. Clicked Create snapshot.
 
 ### Result
 
-I successfully created an EC2 instance with an attached EBS volume and generated its snapshot.
+I successfully created an EC2 instance with an attached EBS volume and created a snapshot of that volume.
 
-**What I Learned**
+### What I Learned
 
-- How EC2 instances work.
-- How EBS volumes are attached to EC2 instances.
-- How to create EBS snapshots.
-- How snapshots are used for backups.
+- How to launch an EC2 instance.
+- How EBS volumes are attached to EC2.
+- How to create an EBS snapshot.
+- Why snapshots are useful for backups.
 
 ---
 
@@ -130,25 +310,25 @@ I successfully created an EC2 instance with an attached EBS volume and generated
 
 ### Objective
 
-I created an AWS Lambda function that would execute my Python-based snapshot cleanup automation.
+I created a Lambda function where I would write and execute my Python automation code.
 
 ### Step 1: Open AWS Lambda
 
-1. Searched for AWS Lambda in the AWS Console.
+1. Searched for AWS Lambda.
 2. Opened Lambda.
 3. Clicked Create function.
 4. Selected Author from scratch.
 
 ### Step 2: Configure the Function
 
-I used the following configuration:
+I used the following settings:
 
 | Setting | Value |
 |---|---|
 | Function name | `cost-optimization-ebs-snapshot` |
 | Runtime | Python 3.15 |
 | Architecture | Default |
-| Execution role | Created a new role with basic Lambda permissions |
+| Execution role | Create a new role with basic Lambda permissions |
 
 ### Step 3: Configure Function Settings
 
@@ -164,18 +344,18 @@ I configured:
 - Memory: 128 MB
 - Timeout: 30 seconds
 
-Then I saved the configuration.
+Then I saved the settings.
 
 ### Result
 
-I successfully created my AWS Lambda function.
+I successfully created my Lambda function.
 
-**What I Learned**
+### What I Learned
 
 - What AWS Lambda is.
-- How serverless functions work.
 - How to create a Lambda function.
-- How to configure Lambda memory and timeout.
+- How to select a Python runtime.
+- How to configure memory and timeout.
 
 ---
 
@@ -183,7 +363,9 @@ I successfully created my AWS Lambda function.
 
 ### Objective
 
-I configured IAM permissions to allow my Lambda function to retrieve EC2 and EBS information and delete approved snapshots.
+My Lambda function needs permission to retrieve EC2 and EBS information and delete approved snapshots.
+
+For this, I created a custom IAM policy and attached it to the Lambda execution role.
 
 ### Step 1: Open IAM
 
@@ -195,13 +377,13 @@ I configured IAM permissions to allow my Lambda function to retrieve EC2 and EBS
 
 ### Step 2: Create a Custom IAM Policy
 
-I created a custom policy named:
+I named my policy:
 
 ```text
 CostOptimization-EBSSnapshot-Policy
 ```
 
-I added the following JSON policy:
+I added the following JSON:
 
 ```json
 {
@@ -221,9 +403,9 @@ I added the following JSON policy:
 }
 ```
 
-I reviewed the policy and created it.
+After reviewing it, I created the policy.
 
-### Step 3: Attach the Policy to the Lambda Execution Role
+### Step 3: Attach the Policy to the Lambda Role
 
 1. Opened IAM.
 2. Navigated to Roles.
@@ -245,27 +427,27 @@ My Lambda execution role also had:
 AWSLambdaBasicExecutionRole
 ```
 
-This allowed Lambda to write execution logs to CloudWatch.
+This policy allows Lambda to write logs to CloudWatch.
 
-### IAM Permissions Explanation
+### Understanding the IAM Permissions
 
 | Permission | Purpose |
 |---|---|
 | `ec2:DescribeInstances` | Retrieves EC2 instance information |
 | `ec2:DescribeVolumes` | Retrieves EBS volume information |
-| `ec2:DescribeSnapshots` | Retrieves EBS snapshot information |
-| `ec2:DeleteSnapshot` | Deletes an approved EBS snapshot |
+| `ec2:DescribeSnapshots` | Retrieves snapshot information |
+| `ec2:DeleteSnapshot` | Deletes approved snapshots |
 
 ### Result
 
-I successfully created a custom IAM policy and attached it to my Lambda execution role.
+I successfully created my custom IAM policy and attached it to the Lambda execution role.
 
-**What I Learned**
+### What I Learned
 
 - What IAM is.
-- What IAM roles and policies are.
-- How Lambda uses an execution role.
-- How AWS permissions control access to resources.
+- What an IAM policy is.
+- What an IAM role is.
+- Why Lambda needs permissions to access AWS resources.
 
 ---
 
@@ -273,7 +455,7 @@ I successfully created a custom IAM policy and attached it to my Lambda executio
 
 ### Objective
 
-I started implementing the Python logic required to retrieve AWS resources and identify potentially unused EBS snapshots.
+I started writing the Python code that would communicate with AWS and retrieve the required resource information.
 
 ### Step 1: Open the Lambda Function
 
@@ -284,9 +466,11 @@ I started implementing the Python logic required to retrieve AWS resources and i
 
 ### Step 2: Understand Boto3
 
-Boto3 is the AWS SDK for Python. It allows Python applications to communicate with AWS services programmatically.
+Boto3 is the AWS SDK for Python.
 
-For example:
+It helps us connect Python code with AWS services.
+
+Example:
 
 ```python
 import boto3
@@ -296,26 +480,26 @@ ec2 = boto3.client("ec2")
 
 Here:
 
-- `boto3` imports the AWS SDK.
-- `client("ec2")` creates an EC2 service client.
-- The client allows Python to interact with EC2 and EBS APIs.
+- `import boto3` imports the AWS SDK.
+- `boto3.client("ec2")` creates an EC2 client.
+- We can use this client to retrieve and manage EC2 and EBS resources.
 
-### Python Concepts Used
+### Python Concepts I Used
 
 | Concept | How I Used It |
 |---|---|
 | Variables | Stored configuration values |
 | Sets | Stored running EC2 instance IDs |
 | Dictionaries | Stored EBS volume information |
-| Loops | Iterated through AWS resources |
-| Conditional statements | Checked cleanup conditions |
-| Functions | Organized the Lambda execution |
-| Exception handling | Handled AWS API errors |
-| Boto3 | Communicated with AWS services |
+| For loops | Checked multiple AWS resources |
+| If conditions | Checked cleanup conditions |
+| Functions | Organized the Lambda code |
+| Try-except | Handled errors |
+| Boto3 | Communicated with AWS |
 
 ### Result
 
-I understood the Python concepts required for the project and how Boto3 interacts with AWS services.
+I understood how Python and Boto3 work together to automate AWS tasks.
 
 ---
 
@@ -323,11 +507,11 @@ I understood the Python concepts required for the project and how Boto3 interact
 
 ### Objective
 
-I tested my Lambda function to verify that it could execute and retrieve AWS resource information.
+I tested my Lambda function to check whether it could execute and retrieve AWS resource information.
 
 ### Step 1: Create a Test Event
 
-1. Opened the Lambda function.
+1. Opened my Lambda function.
 2. Clicked Test.
 3. Selected Create new event.
 4. Entered the event name:
@@ -336,7 +520,7 @@ I tested my Lambda function to verify that it could execute and retrieve AWS res
 hello-world
 ```
 
-5. Used the following JSON:
+5. Added the following JSON:
 
 ```json
 {}
@@ -346,7 +530,7 @@ hello-world
 
 ### Step 2: Execute the Function
 
-I clicked Test to execute the Lambda function.
+I clicked Test to execute the function.
 
 ### Expected Output
 
@@ -357,13 +541,13 @@ Snapshot is newer than the minimum age.
 EBS Snapshot Cost Optimization completed.
 ```
 
-The exact output depends on the AWS resources and snapshot age at execution time.
+The exact output depends on the snapshots available in the AWS account.
 
 ### Result
 
 My Lambda function executed successfully.
 
-I verified that Boto3 could communicate with EC2 and that the configured IAM permissions were working.
+I verified that the function could communicate with AWS and retrieve the required information.
 
 ---
 
@@ -371,7 +555,7 @@ I verified that Boto3 could communicate with EC2 and that the configured IAM per
 
 ### Objective
 
-I created a separate EBS volume and snapshot to test what happens when the original volume is deleted but its snapshot still exists.
+I created another EBS volume and snapshot to test what happens when the original volume is deleted but its snapshot remains.
 
 ### Step 1: Create an EBS Volume
 
@@ -379,7 +563,7 @@ I created a separate EBS volume and snapshot to test what happens when the origi
 2. Navigated to Elastic Block Store → Volumes.
 3. Clicked Create volume.
 
-I used the following configuration:
+I used these settings:
 
 | Setting | Value |
 |---|---|
@@ -394,7 +578,7 @@ Then I created the volume.
 
 1. Selected the newly created volume.
 2. Clicked Actions → Create snapshot.
-3. Entered the snapshot name:
+3. Entered the name:
 
 ```text
 cost-optimization-test-unattached-snapshot
@@ -409,15 +593,15 @@ After confirming that the snapshot was created:
 1. Returned to the Volumes section.
 2. Selected the separate 1 GiB test volume.
 3. Clicked Actions → Delete volume.
-4. Confirmed the deletion.
+4. Confirmed deletion.
 
 I kept the snapshot.
 
 ### Why I Did This
 
-I wanted to create a scenario where the EBS snapshot still existed but its original volume was no longer available.
+I wanted to create a situation where the snapshot existed but its original EBS volume was no longer available.
 
-This helped me test whether my Lambda function could identify the missing-volume condition.
+This helped me test whether my Python code could identify the missing-volume condition.
 
 ### Result
 
@@ -429,11 +613,11 @@ I successfully created the test snapshot and deleted its original EBS volume.
 
 ### Objective
 
-I implemented dry-run mode to identify snapshots eligible for cleanup without actually deleting them.
+I implemented dry-run mode to identify snapshots that could be cleaned up without actually deleting them.
 
 ### Step 1: Configure the Variables
 
-I added the following variables near the beginning of my Lambda code:
+I added these variables near the beginning of my Lambda code:
 
 ```python
 DRY_RUN = True
@@ -441,28 +625,28 @@ DRY_RUN = True
 MIN_AGE_DAYS = 0
 ```
 
-### Understanding the Variables
+### Understanding These Variables
 
 **DRY_RUN**
 
-- `True` – Identifies and logs eligible snapshots without deleting them.
-- `False` – Allows the deletion logic to execute for approved snapshots.
+- `True` – Shows which snapshots are eligible for deletion without deleting them.
+- `False` – Allows the deletion code to run for approved snapshots.
 
 **MIN_AGE_DAYS**
 
-Defines the minimum snapshot age required for cleanup.
+This sets the minimum age required for a snapshot to be considered.
 
-For this practical, I used `0` to test the logic immediately.
+For my testing, I used `0` so I could check the logic immediately.
 
 ### Step 2: Deploy and Test
 
-1. Updated my Lambda code.
+1. Updated the Lambda code.
 2. Kept `DRY_RUN = True`.
 3. Set `MIN_AGE_DAYS = 0`.
 4. Clicked Deploy.
 5. Clicked Test.
 
-### Expected Output
+### Output I Received
 
 ```text
 Total snapshots found: 2
@@ -479,13 +663,13 @@ EBS Snapshot Cost Optimization completed.
 
 ### Result
 
-My Lambda function successfully identified the test snapshot without deleting it.
+My Lambda function identified the test snapshot without deleting it.
 
-**What I Learned**
+### What I Learned
 
 - What dry-run mode is.
-- Why we should test deletion logic before executing it.
-- How to validate cleanup operations safely.
+- How to test deletion logic safely.
+- Why we should verify resources before deleting them.
 
 ---
 
@@ -504,9 +688,9 @@ In the previous practical, I:
 3. Deleted the original volume.
 4. Kept the snapshot.
 
-Now the snapshot still existed, but its original volume could not be found in the EBS volume list.
+Now the snapshot still existed, but its original volume was missing.
 
-### Step 2: Execute the Lambda Function
+### Step 2: Run the Lambda Function
 
 I kept the following configuration:
 
@@ -515,9 +699,9 @@ DRY_RUN = True
 MIN_AGE_DAYS = 0
 ```
 
-Then I deployed and executed the function.
+Then I deployed and tested the function.
 
-### Expected Output
+### Output I Received
 
 ```text
 Total snapshots found: 2
@@ -536,13 +720,13 @@ EBS Snapshot Cost Optimization completed.
 
 My Lambda function:
 
-1. Retrieved all EBS snapshots.
+1. Retrieved all snapshots.
 2. Retrieved all existing EBS volumes.
-3. Compared the snapshot's VolumeId with the available EBS volumes.
+3. Checked whether the original volume of each snapshot existed.
 4. Identified the test snapshot whose original volume had been deleted.
-5. Logged the snapshot as eligible for cleanup.
+5. Marked it as eligible for cleanup.
 
-Since dry-run mode was enabled, no snapshot was deleted.
+Since dry-run mode was enabled, the snapshot was not deleted.
 
 ### Result
 
@@ -554,13 +738,13 @@ I successfully tested the missing-volume scenario.
 
 ### Objective
 
-I implemented an allowlist and used the Lambda function to delete only the approved test snapshot.
+After testing the cleanup logic, I implemented an allowlist and deleted only my approved test snapshot.
 
 ### Step 1: Understand the Allowlist
 
-An allowlist is a collection of approved resource IDs.
+An allowlist contains resource IDs that are approved for a particular operation.
 
-In my project, I used an allowlist to ensure that only a specific test snapshot could proceed to the deletion logic.
+I used an allowlist to make sure that only my test snapshot could proceed to the deletion logic.
 
 I added:
 
@@ -572,7 +756,7 @@ ALLOWED_SNAPSHOT_IDS = {
 
 ### Step 2: Add the Allowlist Check
 
-I added the following condition:
+I added this condition:
 
 ```python
 if snapshot_id not in ALLOWED_SNAPSHOT_IDS:
@@ -585,11 +769,11 @@ if snapshot_id not in ALLOWED_SNAPSHOT_IDS:
     continue
 ```
 
-If a snapshot ID was not present in the allowlist, the function skipped it.
+If a snapshot ID was not in the allowlist, my function skipped it.
 
 ### Step 3: Add the Deletion Logic
 
-I implemented the following logic:
+I added the following code:
 
 ```python
 if DRY_RUN:
@@ -617,11 +801,17 @@ else:
         )
 ```
 
-### Step 4: Verify the Allowlist Using Dry-Run
+### Step 4: Test the Allowlist
 
-Before performing actual deletion, I deployed the updated code and executed another dry-run test.
+Before deleting anything, I kept:
 
-### Expected Output
+```python
+DRY_RUN = True
+```
+
+I deployed the code and tested it again.
+
+### Output I Received
 
 ```text
 Keeping snap-0ae2045482fcb8812:
@@ -637,13 +827,13 @@ snap-0916dd170bc1e3486
 This confirmed that:
 
 - My original EC2 snapshot was protected.
-- The test snapshot was approved.
+- My test snapshot was approved.
 - The allowlist was working.
-- No deletion occurred during the dry-run test.
+- The function was still running in dry-run mode.
 
 ### Step 5: Enable Actual Deletion
 
-After verifying the dry-run output, I changed:
+After checking the output, I changed:
 
 ```python
 DRY_RUN = True
@@ -659,7 +849,7 @@ I kept the allowlist unchanged.
 
 Then I clicked Deploy and executed the Lambda function.
 
-### Actual Deletion Output
+### Output I Received
 
 ```text
 Deleted EBS snapshot:
@@ -668,46 +858,46 @@ snap-0916dd170bc1e3486
 EBS Snapshot Cost Optimization completed.
 ```
 
-### Step 6: Verify Snapshot Deletion
+### Step 6: Verify the Deletion
 
 1. Opened EC2.
 2. Navigated to Elastic Block Store → Snapshots.
 3. Refreshed the page.
-4. Verified that the approved test snapshot was no longer listed.
-5. Confirmed that my original snapshot remained.
+4. Checked that my approved test snapshot was no longer listed.
+5. Confirmed that my original snapshot was still present.
 
 ### Result
 
-I successfully deleted the approved test EBS snapshot using AWS Lambda and Boto3.
+I successfully deleted my approved test snapshot using AWS Lambda and Boto3.
 
-**What I Learned**
+### What I Learned
 
-- How to delete EBS snapshots programmatically.
-- Why allowlists are useful.
-- How to implement controlled deletion logic.
-- How to verify resource deletion from the AWS Console.
+- How to delete EBS snapshots using Python.
+- How an allowlist works.
+- How to control which resources can be deleted.
+- How to verify deletion from the AWS Console.
 
 ---
 
-## Practical 10 – Automating Lambda Execution Using EventBridge Scheduler
+## Practical 10 – Automating Lambda Using EventBridge Scheduler
 
 ### Objective
 
-I configured Amazon EventBridge Scheduler to invoke my Lambda function automatically every day.
+Until this practical, I was running my Lambda function manually using the Test button.
 
-Until this practical, I was executing my Lambda function manually using the Test button.
+I wanted to understand how I could run the function automatically without manually triggering it every time.
 
-Now I wanted to understand how AWS can automatically trigger Lambda based on a schedule.
+For this, I used Amazon EventBridge Scheduler.
 
 ### Step 1: Prepare the Lambda Function
 
-Before configuring the schedule, I changed the Lambda configuration back to dry-run mode:
+Before creating the schedule, I kept my Lambda function in dry-run mode:
 
 ```python
 DRY_RUN = True
 ```
 
-This ensured that scheduled executions would identify eligible snapshots without deleting them.
+This allowed scheduled executions to identify eligible snapshots without deleting them.
 
 ### Step 2: Open Amazon EventBridge
 
@@ -717,7 +907,7 @@ This ensured that scheduled executions would identify eligible snapshots without
 4. Selected Schedules.
 5. Clicked Create schedule.
 
-### Step 3: Configure Schedule Details
+### Step 3: Configure the Schedule
 
 I used the following configuration:
 
@@ -746,14 +936,14 @@ This configures the schedule to run once every day.
 Under Target details:
 
 1. Selected Templated targets.
-2. Chose AWS Lambda – Invoke.
-3. Selected my Lambda function:
+2. Selected AWS Lambda – Invoke.
+3. Chose my Lambda function:
 
 ```text
 cost-optimization-ebs-snapshot
 ```
 
-4. Configured the payload:
+4. Added the payload:
 
 ```json
 {}
@@ -773,28 +963,27 @@ I kept the automatically generated role name.
 
 This created a separate IAM role that allows EventBridge Scheduler to invoke my Lambda function.
 
-### Step 6: Review and Create
+### Step 6: Create the Schedule
 
-I reviewed the schedule configuration and created the schedule.
+I reviewed the configuration and created the schedule.
 
 ### Step 7: Verify the Schedule
 
-My created schedule was:
+My schedule was named:
 
 ```text
 daily-ebs-snapshot-cleanup
 ```
 
-I verified the following configuration:
+I checked that:
 
 | Setting | Result |
 |---|---|
 | Schedule status | Enabled |
-| Target service | AWS Lambda |
+| Target | AWS Lambda |
 | Lambda function | `cost-optimization-ebs-snapshot` |
 | Schedule group | default |
 | Timezone | Asia/Calcutta |
-| Action after completion | None |
 
 ### Step 8: Disable the Schedule After Testing
 
@@ -804,27 +993,29 @@ After completing the practical:
 2. Selected `daily-ebs-snapshot-cleanup`.
 3. Clicked Disable.
 
-I disabled the schedule to prevent unnecessary scheduled invocations after completing the learning exercise.
+I disabled it after testing to prevent unnecessary scheduled Lambda executions.
 
 ### Result
 
-I successfully configured daily Lambda execution using Amazon EventBridge Scheduler and disabled the schedule during final cleanup.
+I successfully configured daily Lambda execution using Amazon EventBridge Scheduler and disabled the schedule after completing the practical.
 
-**What I Learned**
+### What I Learned
 
-- What Amazon EventBridge Scheduler is.
+- What EventBridge Scheduler is.
 - How rate-based scheduling works.
-- How to configure recurring schedules.
+- How to create a daily schedule.
 - How EventBridge invokes Lambda.
-- How to configure a separate IAM role for Scheduler.
+- Why Scheduler needs permission to invoke Lambda.
 
 ---
 
-## Practical 11 – Monitoring Lambda Using Amazon CloudWatch
+## Practical 11 – Monitoring Lambda Using CloudWatch
 
 ### Objective
 
-I used Amazon CloudWatch to understand how Lambda execution logs and monitoring metrics are collected.
+After completing the Lambda automation, I wanted to understand how to monitor its execution.
+
+For this, I used Amazon CloudWatch.
 
 ### Step 1: Open the Lambda Function
 
@@ -834,38 +1025,37 @@ I used Amazon CloudWatch to understand how Lambda execution logs and monitoring 
 
 ### Step 2: Understand CloudWatch Metrics
 
-Lambda automatically sends runtime metrics to CloudWatch.
+Lambda automatically sends execution metrics to CloudWatch.
 
 I explored the following metrics:
 
-| Metric | Explanation |
+| Metric | What It Shows |
 |---|---|
-| Invocations | Number of times the Lambda function was executed |
-| Duration | Time taken by the function to execute |
-| Error count | Number of failed executions |
+| Invocations | How many times Lambda was executed |
+| Duration | How much time Lambda took to execute |
+| Error count | How many executions failed |
 | Success rate | Percentage of successful executions |
 | Throttles | Number of requests rejected because of concurrency limits |
 | Concurrent executions | Number of executions running at the same time |
-| Recursive invocations | Tracks recursive invocation activity |
 
-During my monitoring exercise, the CloudWatch dashboard showed successful Lambda executions and zero errors at the displayed data points.
+During my monitoring practical, I observed successful Lambda executions and zero errors at the displayed data points.
 
 ### Step 3: Open CloudWatch Logs
 
-1. Navigated to the Lambda function.
-2. Opened the Monitor tab.
+1. Opened the Lambda function.
+2. Selected the Monitor tab.
 3. Clicked View CloudWatch logs.
 4. Opened the latest log stream.
 
-### Step 4: Understand Log Groups
+### Step 4: Understand the Log Group
 
-My Lambda function automatically created the following log group:
+My Lambda function automatically created this log group:
 
 ```text
 /aws/lambda/cost-optimization-ebs-snapshot
 ```
 
-A log group contains log streams, and each log stream contains individual log events.
+A log group contains log streams. Each log stream contains the logs generated by Lambda executions.
 
 ### CloudWatch Logging Structure
 
@@ -873,18 +1063,18 @@ A log group contains log streams, and each log stream contains individual log ev
 Amazon CloudWatch
        |
        v
-Log Group
+    Log Group
        |
        v
-Log Streams
+   Log Streams
        |
        v
-Log Events
+    Log Events
 ```
 
-### Step 5: Understand Lambda Execution Logs
+### Step 5: Understand the Execution Logs
 
-I observed execution logs similar to the following:
+I observed logs similar to these:
 
 ```text
 START RequestId
@@ -907,45 +1097,45 @@ Duration: 993.87 ms
 Memory Size: 128 MB
 ```
 
-### Explanation of Log Messages
+### Understanding the Log Messages
 
-| Log message | Meaning |
+| Log Message | Meaning |
 |---|---|
 | START | Lambda execution started |
-| Starting... | Python code started running |
+| Starting... | My Python code started running |
 | Total snapshots found | Number of snapshots retrieved |
-| Running EC2 instances | Number of running EC2 instances retrieved |
+| Running EC2 instances | Number of running instances retrieved |
 | Keeping snapshot | Snapshot was not selected for cleanup |
-| Completed | Function finished its main execution |
+| Completed | My function finished its main execution |
 | END | Lambda execution ended |
-| REPORT | Displays execution duration and memory information |
+| REPORT | Shows execution time and memory information |
 
 ### Result
 
-I successfully monitored Lambda execution using CloudWatch metrics and logs.
+I successfully monitored my Lambda function using CloudWatch metrics and logs.
 
-**What I Learned**
+### What I Learned
 
-- What Amazon CloudWatch is.
+- What CloudWatch is.
 - How Lambda sends logs to CloudWatch.
 - What log groups and log streams are.
 - How to read Lambda execution logs.
-- How to monitor invocation count, duration and errors.
+- How to check execution time and errors.
 
 ---
 
-# 5. Complete Python Code
+# 8. Complete Python Code
 
-Below is the final version of my Lambda function.
+This is the complete Python code I used in my Lambda function.
 
 It includes:
 
-- Boto3 EC2 client.
-- Pagination for AWS resource retrieval.
-- Snapshot age checking.
-- EBS volume checking.
-- Running EC2 instance checking.
-- Allowlist protection.
+- Retrieving EBS snapshots.
+- Retrieving running EC2 instances.
+- Retrieving EBS volumes.
+- Checking snapshot age.
+- Checking volume attachment.
+- Checking the allowlist.
 - Dry-run mode.
 - Actual snapshot deletion.
 - Exception handling.
@@ -1145,137 +1335,94 @@ def lambda_handler(event, context):
 
 ---
 
-# 6. Challenges I Faced and How I Solved Them
+# 9. Challenges I Faced
+
+During this project, I learned how to handle different AWS configuration and permission issues.
 
 | Challenge | How I Solved It |
 |---|---|
-| Understanding the relationship between EBS volumes and snapshots | Created an EC2 instance, attached volume and snapshot |
-| Configuring Lambda permissions | Created a custom IAM policy and attached it to the execution role |
-| Retrieving AWS resources | Used Boto3 clients and paginators |
-| Identifying snapshots with missing volumes | Compared snapshot VolumeIds with the retrieved EBS volumes |
-| Avoiding accidental deletion | Implemented dry-run mode |
-| Restricting deletion to approved resources | Implemented an allowlist |
-| Automating Lambda execution | Configured EventBridge Scheduler |
-| Monitoring execution | Used CloudWatch metrics and logs |
+| Lambda execution timeout | Increased the Lambda timeout |
+| Missing snapshot permissions | Added `ec2:DescribeSnapshots` |
+| Missing EC2 permissions | Added `ec2:DescribeInstances` |
+| Missing volume permissions | Added `ec2:DescribeVolumes` |
+| Snapshot deletion permission error | Added `ec2:DeleteSnapshot` |
+| Identifying snapshots with deleted volumes | Compared snapshot VolumeIds with the existing EBS volumes |
+| Avoiding accidental deletion | Implemented dry-run mode and an allowlist |
+
+These practicals helped me understand how AWS permissions, Python code and AWS services work together.
 
 ---
 
-# 7. Important Production Considerations
+# 10. Important Things to Improve Before Production
 
-This project demonstrates the core EBS snapshot cleanup workflow. Before using it in a production AWS account, I would improve the following areas.
+This project helped me understand the basic automation process. Before using the same approach in a real production environment, I would improve a few things.
 
 ### 1. Protect Volumes Attached to Stopped Instances
 
-My current implementation checks whether a volume is attached to a running EC2 instance.
+My current code checks whether a volume is attached to a running EC2 instance.
 
-A volume attached to a stopped instance could be incorrectly considered eligible.
+A volume attached to a stopped EC2 instance could be incorrectly considered eligible for cleanup.
 
-Production logic should explicitly protect volumes attached to EC2 instances in all relevant states.
+I would improve the logic to protect volumes attached to instances in all relevant states.
 
-### 2. Implement a Retention Policy
+### 2. Add a Retention Policy
 
-Some snapshots may still be required for:
+Some snapshots may still be needed for backups or recovery.
 
-- Backup and disaster recovery.
-- Compliance requirements.
-- Business continuity.
-- Application recovery.
-
-A snapshot should not be deleted only because its original volume is missing or appears unused.
+I would define a retention policy before deleting snapshots.
 
 ### 3. Use Resource Tags
 
-I can use resource tags to identify snapshots approved for cleanup.
+I could use tags to identify snapshots approved for cleanup.
 
-For example:
+Example:
 
 ```text
 Environment = Testing
 CleanupApproved = True
 ```
 
-### 4. Restrict IAM Permissions
+### 4. Follow Least-Privilege IAM
 
-My learning policy uses `Resource: "*"`. In production, I would review the policy and follow least-privilege principles wherever supported.
+My learning policy uses `Resource: "*"`.
 
-### 5. Use Dry-Run Before Deletion
+For production, I would review the permissions and restrict access wherever supported.
 
-I would always validate the resources selected for deletion before enabling actual deletion.
+### 5. Keep Dry-Run Testing
 
-### 6. Configure Monitoring and Alerts
+I would always test the cleanup logic before allowing actual deletion.
 
-CloudWatch alarms and notifications can help identify failed executions and unexpected behaviour.
+### 6. Configure Monitoring Alerts
 
----
-
-# 8. Final Project Workflow
-
-```text
-Amazon EventBridge Scheduler
-          |
-          v
-      AWS Lambda
-          |
-          v
-     Python + Boto3
-          |
-          v
-  Retrieve EBS Snapshots
-          |
-          v
-  Retrieve EC2 Instances
-          |
-          v
-   Retrieve EBS Volumes
-          |
-          v
-   Check Snapshot Age
-          |
-          v
-Check Volume and Instance Attachment
-          |
-          v
-      Check Allowlist
-          |
-          v
-       Check DRY_RUN
-          |
-       /        \
-      /          \
-    True         False
-     |              |
-     v              v
-   Log Only    Delete Approved
-               EBS Snapshot
-       \          /
-        \        /
-          v
-      CloudWatch
-    Logs and Metrics
-```
+I could configure CloudWatch alarms and notifications to identify failed executions.
 
 ---
 
-# 9. Project Outcome
+# 11. Project Outcome
 
 Through this project, I successfully built an AWS EBS Snapshot Cost Optimization automation using AWS Lambda, Python and Boto3.
 
-I implemented the following:
+I completed the following:
 
-- Retrieved EC2 instances, EBS volumes and snapshots programmatically.
-- Checked snapshot age and associated volume information.
-- Identified snapshots whose associated volumes were missing or not attached to running EC2 instances.
-- Implemented dry-run mode for safe testing.
-- Implemented an allowlist to control snapshot deletion.
+- Created an EC2 instance and EBS snapshots.
+- Created a Lambda function using Python.
+- Configured IAM permissions.
+- Retrieved EC2 instances, EBS volumes and snapshots using Boto3.
+- Checked snapshot age and volume information.
+- Identified snapshots whose associated volumes were missing or not attached to running instances.
+- Implemented dry-run mode.
+- Implemented an allowlist.
 - Successfully deleted the approved test snapshot.
-- Configured daily Lambda execution using Amazon EventBridge Scheduler.
-- Monitored Lambda execution using Amazon CloudWatch.
+- Configured daily Lambda execution using EventBridge Scheduler.
+- Monitored Lambda execution using CloudWatch.
 
-The approved test snapshot was successfully deleted, while the original snapshot associated with my running EC2 instance was preserved.
+I also disabled the EventBridge schedule after completing the practicals and left Lambda in dry-run mode.
+
+The original snapshot associated with my running EC2 instance was preserved.
 
 ---
 
-# 10. Interview Questions and Answers
+# 12. Interview Questions and Answers
 
 ### 1. What is the main purpose of your project?
 
@@ -1283,50 +1430,54 @@ The main purpose of my project is to identify potentially unused EBS snapshots a
 
 ### 2. Why did you use AWS Lambda?
 
-I used AWS Lambda because it allows me to execute my cleanup code without managing a dedicated server.
+I used AWS Lambda because it allows me to run my Python code without managing a server.
 
-### 3. Why did you use Boto3?
+### 3. What is Boto3?
 
-I used Boto3 because it allows Python applications to communicate with AWS services and retrieve or manage resources programmatically.
+Boto3 is the AWS SDK for Python. I used it to communicate with AWS services and retrieve or manage resources.
 
 ### 4. Why did you use EventBridge Scheduler?
 
-I used EventBridge Scheduler to invoke my Lambda function automatically according to a configured daily schedule.
+I used EventBridge Scheduler to configure automatic execution of my Lambda function based on a daily schedule.
 
-### 5. What is the purpose of IAM in your project?
+### 5. Why did you use IAM?
 
 I used IAM to provide my Lambda function with the permissions required to retrieve EC2 and EBS information and delete approved snapshots.
 
 ### 6. Why did you implement dry-run mode?
 
-I implemented dry-run mode to verify which snapshots were eligible for cleanup without actually deleting them.
+I implemented dry-run mode to check which snapshots were eligible for cleanup without actually deleting them.
 
 ### 7. What is the purpose of the allowlist?
 
-I used an allowlist to restrict deletion to explicitly approved snapshot IDs and provide an additional safety check.
+I used an allowlist to make sure only the approved snapshot ID could proceed to the deletion logic.
 
 ### 8. How did you monitor Lambda execution?
 
 I used Amazon CloudWatch to view execution logs and monitor metrics such as invocations, duration and errors.
 
-### 9. What happens when the original EBS volume is deleted?
+### 9. What happens when an EC2 instance and its EBS volume are deleted?
 
-The snapshot can still exist even after its original volume is deleted. My function identifies this condition by comparing snapshot VolumeIds with the existing EBS volumes.
+The associated EBS snapshot can still remain in the AWS account because deleting an EC2 instance or volume does not automatically delete its snapshots.
 
 ### 10. Is your project production-ready?
 
-My project demonstrates the core automation workflow. Before production use, I would add stronger safeguards such as retention policies, protection for stopped-instance volumes, resource tagging, least-privilege IAM and monitoring alerts.
+My project demonstrates the basic automation workflow. Before production use, I would add stronger safety checks, retention policies, protection for stopped-instance volumes, resource tags and least-privilege IAM permissions.
 
 ---
 
-# 11. Conclusion
+# 13. Conclusion
 
-This project gave me practical experience with AWS Lambda, Python, Boto3, IAM, Amazon EC2, Amazon EBS, EventBridge Scheduler and CloudWatch.
+This project gave me practical experience with AWS Lambda, Python, Boto3, IAM, EC2, EBS, EventBridge Scheduler and CloudWatch.
 
-I learned how to automate AWS resource management, identify potentially unused snapshots, implement controlled deletion logic and monitor serverless executions.
+I learned how to retrieve AWS resources using Python, check their relationships, identify snapshots for cleanup and automate the process using Lambda.
 
-It also helped me understand how different AWS services work together to build a practical cloud automation solution.
+I also understood why IAM permissions, dry-run testing and CloudWatch monitoring are important when working with AWS automation.
 
-**Project Title:** AWS Cloud Cost Optimization using Lambda and Python
+Overall, this project helped me understand how I can use AWS services and Python to automate repetitive cloud management tasks and reduce unnecessary resource costs.
 
-**Technologies Used:** AWS Lambda | Python | Boto3 | IAM | EC2 | EBS | EventBridge Scheduler | CloudWatch
+---
+
+**Project Title:** AWS Cloud Cost Optimization Using Lambda and Python
+
+**Technologies Used:** AWS Lambda | Python | Boto3 | AWS IAM | Amazon EC2 | Amazon EBS | Amazon EventBridge Scheduler | Amazon CloudWatch
