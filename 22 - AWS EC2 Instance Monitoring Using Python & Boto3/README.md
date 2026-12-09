@@ -1,4 +1,4 @@
-# AWS EC2 Instance Monitoring Using Python & Boto3 python 
+# AWS EC2 Instance Monitoring Using Python & Boto3
 
 ## 1. Project Overview
 
